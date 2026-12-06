@@ -1,11 +1,13 @@
 import { apiRequest } from './client';
+import { formatTimeOnly } from '../utils/datetime';
 import {
   InstantDeductPayload,
   AnomalyPayload,
   DelayedEventPayload,
   BulkGeneratePayload,
   BackgroundGenPayload,
-  ActiveGeneration
+  ActiveGeneration,
+  User
 } from '../types';
 
 interface TaskInfoRaw {
@@ -21,7 +23,7 @@ interface GenerationStatusRaw {
   active_tasks: TaskInfoRaw[];
 }
 
-function mapTaskToGeneration(raw: TaskInfoRaw): ActiveGeneration {
+function mapTaskToGeneration(raw: TaskInfoRaw, user?: User): ActiveGeneration {
   const isAnomaly = raw.task_type === 'ANOMALY';
   const isSimple = raw.mode === 'SIMPLE';
   const modeLabel = isAnomaly
@@ -32,7 +34,7 @@ function mapTaskToGeneration(raw: TaskInfoRaw): ActiveGeneration {
 
   return {
     id: raw.user_id,
-    target: `User #${raw.user_id}`,
+    target: user ? `${user.name} (${user.phone})` : `User #${raw.user_id}`,
     targetType: 'user',
     type: isAnomaly ? 'Аномалия' : 'Фоновая',
     mode: isAnomaly ? `${raw.resource_type} ANOMALY` : `${raw.resource_type} ${raw.mode}`,
@@ -67,7 +69,7 @@ export const eventsApi = {
       id: payload.userId, target: targetLabel, targetType: 'user',
       type: 'Аномалия', mode: `TRAFFIC ${payload.amount}GB`,
       modeLabel: `Аномалия ${payload.amount}ГБ`, status: 'Активна',
-      startedAt: new Date().toLocaleTimeString('ru-RU')
+      startedAt: formatTimeOnly(new Date())
     };
   },
 
@@ -120,7 +122,7 @@ export const eventsApi = {
     return {
       id: payload.targetId, target: targetLabel, targetType: payload.targetMode,
       type: 'Фоновая', mode: payload.bgMode === 'simple' ? 'SIMPLE' : 'REALISTIC',
-      modeLabel, status: 'Активна', startedAt: new Date().toLocaleTimeString('ru-RU')
+      modeLabel, status: 'Активна', startedAt: formatTimeOnly(new Date())
     };
   },
 
@@ -138,8 +140,9 @@ export const eventsApi = {
     });
   },
 
-  async getActiveGenerations(): Promise<ActiveGeneration[]> {
+  async getActiveGenerations(users: User[] = []): Promise<ActiveGeneration[]> {
+    const usersById = new Map(users.map(u => [u.id, u]));
     const raw = await apiRequest<GenerationStatusRaw>('/events/background/status');
-    return (raw.active_tasks || []).map(task => mapTaskToGeneration(task));
+    return (raw.active_tasks || []).map(task => mapTaskToGeneration(task, usersById.get(task.user_id)));
   }
 };

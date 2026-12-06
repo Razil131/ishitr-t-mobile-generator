@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { formatDateNumeric } from '../utils/datetime';
 import { User, FamilyGroup } from '../types';
 
 interface UserRaw {
@@ -33,20 +34,27 @@ function mapUser(raw: UserRaw): User {
   };
 }
 
-function mapGroup(raw: GroupRaw): FamilyGroup {
+function pluralizeSurname(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  const surname = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+  const stem = /[ая]$/i.test(surname) ? surname.slice(0, -1) : surname;
+  return /(ов|ев|ёв|ин|ын|ск)$/i.test(stem) ? `${stem}ых` : surname;
+}
+
+function mapGroup(raw: GroupRaw, owner?: User): FamilyGroup {
   const statusMap: Record<string, 'Активна' | 'Неактивна'> = {
     ACTIVE: 'Активна',
     DISBANDED: 'Неактивна'
   };
   return {
     id: raw.group_id,
-    name: raw.name || `Group #${raw.group_id}`,
+    name: raw.name || (owner ? `Семья ${pluralizeSurname(owner.name)}` : `Группа #${raw.group_id}`),
     ownerId: raw.owner_id,
-    ownerName: raw.owner_name || `Owner #${raw.owner_id}`,
+    ownerName: raw.owner_name || owner?.name || '',
     status: statusMap[raw.status] || 'Активна',
     membersCount: raw.members_count,
     maxMembers: 4,
-    created: raw.created_at ? new Date(raw.created_at).toLocaleDateString('ru-RU') : ''
+    created: raw.created_at ? formatDateNumeric(new Date(raw.created_at)) : ''
   };
 }
 
@@ -61,10 +69,11 @@ export const usersApi = {
     }
   },
 
-  async getFamilyGroups(): Promise<FamilyGroup[]> {
+  async getFamilyGroups(users: User[] = []): Promise<FamilyGroup[]> {
     try {
       const raw = await apiRequest<GroupRaw[]>('/groups', {}, true);
-      return (raw || []).map(mapGroup);
+      const usersById = new Map(users.map(u => [u.id, u]));
+      return (raw || []).map(g => mapGroup(g, usersById.get(g.owner_id)));
     } catch (e) {
       console.warn('[API] Failed to fetch groups, returning empty list:', e);
       return [];

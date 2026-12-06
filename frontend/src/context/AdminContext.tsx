@@ -19,6 +19,7 @@ import {
   timeApi,
   eventsApi
 } from '../api';
+import { formatTimeOnly } from '../utils/datetime';
 
 interface AdminContextType {
   currentTab: NavigationTab;
@@ -76,6 +77,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const lastRealTimeRef = useRef<number>(Date.now());
+  const usersRef = useRef<User[]>([]);
   const systemInfoRef = useRef(systemInfo);
   systemInfoRef.current = systemInfo;
 
@@ -94,13 +96,19 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Initial data loading
   useEffect(() => {
-    usersApi.getUsers().then(setUsers);
-    usersApi.getFamilyGroups().then(setGroups);
-    tariffsApi.getTariffs().then(setTariffs);
-    eventsApi.getActiveGenerations().then(setActiveGenerations);
+    usersApi.getUsers()
+      .then(list => {
+        usersRef.current = list;
+        setUsers(list);
+        usersApi.getFamilyGroups(list).then(setGroups).catch(() => {});
+        eventsApi.getActiveGenerations(list).then(setActiveGenerations).catch(() => {});
+        return null;
+      })
+      .catch(() => {});
+    tariffsApi.getTariffs().then(setTariffs).catch(() => {});
     // Poll active generations every 3 seconds
     const genInterval = setInterval(() => {
-      eventsApi.getActiveGenerations().then(setActiveGenerations).catch(() => {});
+      eventsApi.getActiveGenerations(usersRef.current).then(setActiveGenerations).catch(() => {});
     }, 3000);
 
     // Load real time status from backend on startup
@@ -241,12 +249,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const refreshUsers = async () => {
     const list = await usersApi.getUsers();
+    usersRef.current = list;
     setUsers(list);
     showToast('Данные пользователей обновлены', 'success');
   };
 
   const refreshGroups = async () => {
-    const list = await usersApi.getFamilyGroups();
+    const list = await usersApi.getFamilyGroups(usersRef.current);
     setGroups(list);
     showToast('Данные групп обновлены', 'success');
   };
@@ -257,7 +266,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       await eventsApi.instantDeduct(payload);
       const user = users.find(u => u.id === payload.userId);
       const unit = payload.resourceType === 'TRAFFIC' ? 'ГБ' : 'мин';
-      const timeStr = systemInfo.virtualTime.toLocaleTimeString('ru-RU');
+      const timeStr = formatTimeOnly(systemInfo.virtualTime);
       setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Списание ${payload.amount} ${unit}` }));
       showToast(`Событие опубликовано: списание ${payload.amount} ${unit} для ${user?.name || 'пользователя'}`, 'success');
     } catch {
@@ -269,7 +278,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const newGen = await eventsApi.startAnomaly(payload, targetLabel);
       setActiveGenerations(prev => [...prev, newGen]);
-      const timeStr = systemInfo.virtualTime.toLocaleTimeString('ru-RU');
+      const timeStr = formatTimeOnly(systemInfo.virtualTime);
       setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Аномалия ${payload.amount} ГБ` }));
       showToast(`Аномалия запущена: ${payload.amount} ГБ за ${payload.durationHours} виртуальных часов`, 'success');
     } catch {
@@ -281,7 +290,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await eventsApi.sendDelayedEvent(payload);
       const eventTime = new Date(systemInfo.virtualTime.getTime() - payload.hoursAgo * 3600000);
-      const timeStr = eventTime.toLocaleTimeString('ru-RU');
+      const timeStr = formatTimeOnly(eventTime);
       setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} (запоздалое) — ${payload.amount} ГБ` }));
       showToast(`Запоздалое событие опубликовано (время: ${timeStr})`, 'success');
     } catch {
@@ -292,7 +301,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const bulkGenerate = async (payload: BulkGeneratePayload) => {
     try {
       const res = await eventsApi.bulkGenerate(payload);
-      const timeStr = systemInfo.virtualTime.toLocaleTimeString('ru-RU');
+      const timeStr = formatTimeOnly(systemInfo.virtualTime);
       setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Массовая генерация (${res.generatedCount} соб.)` }));
       showToast(`Сгенерировано ${payload.count} событий для ${users.length} пользователей`, 'success');
     } catch {
