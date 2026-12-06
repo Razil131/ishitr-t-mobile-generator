@@ -7,6 +7,7 @@ import { DashboardView } from './views/DashboardView';
 import { TimeManagementView } from './views/TimeManagementView';
 import { EventEmulationView } from './views/EventEmulationView';
 import { TariffsView } from './views/TariffsView';
+import { ApiKeyGate } from './components/ApiKeyGate';
 
 const MainContent: React.FC = () => {
   const { currentTab } = useAdmin();
@@ -34,9 +35,11 @@ const MainContent: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <AdminProvider>
-      <MainContent />
-    </AdminProvider>
+    <ApiKeyGate>
+      <AdminProvider>
+        <MainContent />
+      </AdminProvider>
+    </ApiKeyGate>
   );
 };
 
