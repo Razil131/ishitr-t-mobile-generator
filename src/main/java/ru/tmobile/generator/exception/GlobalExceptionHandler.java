@@ -83,12 +83,4 @@ public class GlobalExceptionHandler {
         String errorCode = status == HttpStatus.INTERNAL_SERVER_ERROR ? "INTERNAL_ERROR" : "VALIDATION_ERROR";
         return buildResponse(status, errorCode, message, null);
     }
-
-    public record ErrorResponse(
-        String error_code,
-        String message,
-        String timestamp,
-        String trace_id,
-        Object details
-    ) {}
 }

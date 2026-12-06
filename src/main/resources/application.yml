@@ -1,6 +1,8 @@
 spring:
   application:
     name: generator
+  config:
+    import: optional:file:./.env[.properties]
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -13,7 +15,12 @@ server:
 generator:
   timezone: Europe/Moscow
   thread-pool-size: 10
+  api-key: ${GENERATOR_API_KEY:}
 
 backend:
   api:
     base-url: ${BACKEND_API_BASE_URL:http://localhost:8080}
+    auth:
+      jwt-secret: ${JWT_SECRET:}
+      service-user-id: ${BACKEND_API_SERVICE_USER_ID:1}
+      service-role: ${BACKEND_API_SERVICE_ROLE:ADMIN}
