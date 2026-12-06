@@ -1,18 +1,6 @@
 import React from 'react';
 import { useAdmin } from '../context/AdminContext';
-
-function formatTimeOnly(d: Date): string {
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-function formatDateRu(d: Date): string {
-  return d.toLocaleDateString('ru-RU', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  });
-}
+import { formatTimeOnly, formatDateRu } from '../utils/datetime';
 
 export const DashboardView: React.FC = () => {
   const {

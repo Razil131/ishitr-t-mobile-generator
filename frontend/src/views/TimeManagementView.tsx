@@ -1,21 +1,6 @@
 import React, { useState } from 'react';
 import { useAdmin } from '../context/AdminContext';
-
-function formatTimeOnly(d: Date): string {
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-function formatFullDateTime(d: Date): string {
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  const day = pad(d.getDate());
-  const month = pad(d.getMonth() + 1);
-  const year = d.getFullYear();
-  const hours = pad(d.getHours());
-  const minutes = pad(d.getMinutes());
-  const seconds = pad(d.getSeconds());
-  return `${day}.${month}.${year} ${hours}:${minutes}:${seconds}`;
-}
+import { formatTimeOnly, formatFullDateTime } from '../utils/datetime';
 
 export const TimeManagementView: React.FC = () => {
   const {

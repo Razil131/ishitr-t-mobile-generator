@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAdmin } from '../context/AdminContext';
+import { formatFullDateTime } from '../utils/datetime';
 
 const TAB_TITLES: Record<string, string> = {
   dashboard: 'Дашборд',
@@ -7,17 +8,6 @@ const TAB_TITLES: Record<string, string> = {
   events: 'Эмуляция событий',
   tariffs: 'Справочники'
 };
-
-function formatFullDateTime(d: Date): string {
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  const day = pad(d.getDate());
-  const month = pad(d.getMonth() + 1);
-  const year = d.getFullYear();
-  const hours = pad(d.getHours());
-  const minutes = pad(d.getMinutes());
-  const seconds = pad(d.getSeconds());
-  return `${day}.${month}.${year} ${hours}:${minutes}:${seconds}`;
-}
 
 export const Header: React.FC = () => {
   const { currentTab, systemInfo } = useAdmin();
