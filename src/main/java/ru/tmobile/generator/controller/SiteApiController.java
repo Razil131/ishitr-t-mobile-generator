@@ -1,16 +1,5 @@
 package ru.tmobile.generator.controller;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import ru.tmobile.generator.client.BackendUsersClient;
-import ru.tmobile.generator.model.*;
-import ru.tmobile.generator.service.BackgroundGenerationService;
-import ru.tmobile.generator.service.ConsumptionEventPublisher;
-import ru.tmobile.generator.service.VirtualClockService;
-
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -18,6 +7,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import ru.tmobile.generator.client.BackendUsersClient;
+import ru.tmobile.generator.model.ConsumptionEvent;
+import ru.tmobile.generator.model.GenerationMode;
+import ru.tmobile.generator.model.ProfileType;
+import ru.tmobile.generator.model.ResourceType;
+import ru.tmobile.generator.service.BackgroundGenerationService;
+import ru.tmobile.generator.service.ConsumptionEventPublisher;
+import ru.tmobile.generator.service.VirtualClockService;
 
 @Slf4j
 @RestController
@@ -34,6 +44,7 @@ public class SiteApiController {
     private ZoneId timeZone;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final AtomicInteger generationIdCounter = new AtomicInteger(0);
     private final ConcurrentHashMap<Integer, ActiveGenInfo> activeGenerations = new ConcurrentHashMap<>();
@@ -175,7 +186,7 @@ public class SiteApiController {
                 "TRAFFIC " + amount + "GB (" + durationHours + "h)",
                 "Аномалия " + amount + "ГБ / " + durationHours + "ч",
                 "Активна",
-                java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+                formatCurrentTime()
         ));
 
         log.info("Anomaly started: user={}, amount={}GB, duration={}h", userId, amount, durationHours);
@@ -258,7 +269,7 @@ public class SiteApiController {
         activeGenerations.put(id, new ActiveGenInfo(
                 id, "User " + targetId, targetMode, "Фоновая",
                 mode.name(), modeLabel, "Активна",
-                java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+                formatCurrentTime()
         ));
 
         log.info("Background gen started: id={}, user={}, mode={}", id, targetId, mode);
@@ -288,6 +299,10 @@ public class SiteApiController {
 
     private String formatInstant(Instant instant) {
         return instant.atZone(timeZone).format(FORMATTER);
+    }
+
+    private String formatCurrentTime() {
+        return virtualClock.instant().atZone(timeZone).format(TIME_FORMATTER);
     }
 
     private Long toLong(Object value) {

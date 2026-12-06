@@ -18,7 +18,6 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import ru.tmobile.generator.config.GeneratorBackgroundProperties;
 import ru.tmobile.generator.exception.GenerationAlreadyStartedException;
-import ru.tmobile.generator.exception.GenerationNotStartedException;
 import ru.tmobile.generator.model.ConsumptionEvent;
 import ru.tmobile.generator.model.GenerationMode;
 import ru.tmobile.generator.model.ProfileType;
