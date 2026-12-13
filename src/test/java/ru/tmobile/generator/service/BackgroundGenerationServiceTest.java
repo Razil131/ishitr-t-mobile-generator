@@ -1,6 +1,9 @@
 package ru.tmobile.generator.service;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -10,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -21,8 +25,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import ru.tmobile.generator.config.GeneratorBackgroundProperties;
 import ru.tmobile.generator.exception.GenerationAlreadyStartedException;
+import ru.tmobile.generator.exception.GenerationNotStartedException;
 import ru.tmobile.generator.model.ConsumptionEvent;
 import ru.tmobile.generator.model.GenerationMode;
+import ru.tmobile.generator.model.GeneratorApiModels.UserLimitSnapshot;
 import ru.tmobile.generator.model.ProfileType;
 import ru.tmobile.generator.model.ResourceType;
 import ru.tmobile.generator.profile.TripProfilePlanner;
@@ -90,8 +96,9 @@ class BackgroundGenerationServiceTest {
     }
 
     @Test
-    void stopIsIdempotentForUnknownTask() {
-        assertDoesNotThrow(() -> service.stopBackgroundGeneration(999L, ResourceType.TRAFFIC));
+    void stopThrowsForUnknownTask() {
+        assertThrows(GenerationNotStartedException.class, () ->
+            service.stopBackgroundGeneration(999L, ResourceType.TRAFFIC));
     }
 
     @Test
@@ -164,15 +171,17 @@ class BackgroundGenerationServiceTest {
         Instant t0 = Instant.parse("2026-01-15T12:00:00Z");
         when(virtualClock.instant()).thenReturn(t0);
 
-        service.startAnomaly(1L, ResourceType.TRAFFIC);
+        service.startAnomaly(1L, ResourceType.TRAFFIC,
+                List.of(new UserLimitSnapshot(ResourceType.TRAFFIC, 10.0)));
 
         assertThrows(GenerationAlreadyStartedException.class, () ->
-            service.startAnomaly(1L, ResourceType.TRAFFIC));
+            service.startAnomaly(1L, ResourceType.TRAFFIC,
+                    List.of(new UserLimitSnapshot(ResourceType.TRAFFIC, 10.0))));
     }
 
     @Test
-    void stopAnomalyIsIdempotentForUnknownUser() {
-        assertDoesNotThrow(() -> service.stopAnomaly(999L));
+    void stopAnomalyThrowsForUnknownUser() {
+        assertThrows(GenerationNotStartedException.class, () -> service.stopAnomaly(999L));
     }
 
     @Test
@@ -182,7 +191,8 @@ class BackgroundGenerationServiceTest {
         when(virtualClock.isPaused()).thenReturn(false);
 
         service.startBackgroundGeneration(1L, ResourceType.TRAFFIC, GenerationMode.SIMPLE, ProfileType.STANDARD, 10);
-        service.startAnomaly(2L, ResourceType.MINUTES);
+        service.startAnomaly(2L, ResourceType.MINUTES,
+                List.of(new UserLimitSnapshot(ResourceType.MINUTES, 600.0)));
 
         var statuses = service.getActiveTasksStatus();
         assertEquals(2, statuses.size());
@@ -200,7 +210,8 @@ class BackgroundGenerationServiceTest {
         when(virtualClock.instant()).thenAnswer(inv -> Instant.ofEpochMilli(virtualMillis.get()));
         when(virtualClock.isPaused()).thenReturn(false);
 
-        service.startAnomaly(1L, ResourceType.TRAFFIC);
+        service.startAnomaly(1L, ResourceType.TRAFFIC,
+                List.of(new UserLimitSnapshot(ResourceType.TRAFFIC, 10.0)));
         Thread.sleep(100);
 
         virtualMillis.addAndGet(300_000L);

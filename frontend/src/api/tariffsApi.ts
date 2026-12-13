@@ -4,7 +4,7 @@ import { Tariff } from '../types';
 interface TariffRaw {
   package_id: number;
   name: string;
-  total_traffic: number;
+  total_traffic_gb: number;
   total_minutes: number;
 }
 
@@ -12,7 +12,7 @@ function mapTariff(raw: TariffRaw): Tariff {
   return {
     id: raw.package_id,
     name: raw.name,
-    traffic: raw.total_traffic,
+    traffic: raw.total_traffic_gb,
     minutes: raw.total_minutes
   };
 }
@@ -33,7 +33,7 @@ export const tariffsApi = {
       method: 'POST',
       body: JSON.stringify({
         name: data.name,
-        total_traffic: data.traffic,
+        total_traffic_gb: data.traffic,
         total_minutes: data.minutes
       })
     }, true);

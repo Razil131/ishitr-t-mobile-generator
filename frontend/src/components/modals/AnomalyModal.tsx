@@ -1,5 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAdmin } from '../../context/AdminContext';
+import { usersApi } from '../../api';
+import type { UserLimit } from '../../api/usersApi';
+
+type ResourceType = 'TRAFFIC' | 'MINUTES';
 
 interface Props {
   isOpen: boolean;
@@ -14,11 +18,53 @@ export const AnomalyModal: React.FC<Props> = ({
   selectedUserId,
   targetLabel
 }) => {
-  const { startAnomaly, showToast } = useAdmin();
-  const [amount, setAmount] = useState<string>('15');
-  const [durationHours, setDurationHours] = useState<string>('6');
+  const { users, startAnomaly, showToast } = useAdmin();
+  const [resourceType, setResourceType] = useState<ResourceType>('TRAFFIC');
+  const [limitValue, setLimitValue] = useState<string>('');
+  const [userLimits, setUserLimits] = useState<UserLimit[]>([]);
+  const [loadingLimits, setLoadingLimits] = useState(false);
+
+  const selectedUser = users.find(u => u.id === selectedUserId);
+
+  useEffect(() => {
+    if (!isOpen || !selectedUserId || !selectedUser?.groupId) {
+      setUserLimits([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingLimits(true);
+    usersApi.getUserLimits(selectedUser.groupId, selectedUserId)
+      .then(limits => {
+        if (!cancelled) {
+          setUserLimits(limits);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUserLimits([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingLimits(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, selectedUserId, selectedUser?.groupId]);
+
+  useEffect(() => {
+    const limit = userLimits.find(l => l.resourceType === resourceType);
+    if (limit) {
+      setLimitValue(String(limit.limitValue));
+    }
+  }, [resourceType, userLimits]);
 
   if (!isOpen) return null;
+
+  const unit = resourceType === 'TRAFFIC' ? 'ГБ' : 'мин';
+  const hasSnapshot = userLimits.some(l => l.resourceType === resourceType);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,23 +72,17 @@ export const AnomalyModal: React.FC<Props> = ({
       showToast('Пожалуйста, выберите пользователя в блоке "Выбор цели"', 'error');
       return;
     }
-    const parsedAmount = parseFloat(amount);
-    const parsedHours = parseInt(durationHours, 10);
-
-    if (!parsedAmount || parsedAmount <= 0) {
-      showToast('Введите корректный объём аномалии', 'error');
-      return;
-    }
-    if (!parsedHours || parsedHours < 1) {
-      showToast('Длительность должна быть не менее 1 часа', 'error');
+    const parsedLimit = parseFloat(limitValue);
+    if (!parsedLimit || parsedLimit <= 0) {
+      showToast('Введите корректное значение лимита пользователя', 'error');
       return;
     }
 
     await startAnomaly(
       {
         userId: selectedUserId,
-        amount: parsedAmount,
-        durationHours: parsedHours
+        resourceType,
+        limitValue: parsedLimit
       },
       targetLabel
     );
@@ -56,29 +96,39 @@ export const AnomalyModal: React.FC<Props> = ({
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Объём аномалии (ГБ)</label>
+            <label className="form-label">Тип ресурса</label>
+            <select
+              className="input-control"
+              value={resourceType}
+              onChange={e => setResourceType(e.target.value as ResourceType)}
+            >
+              <option value="TRAFFIC">Трафик (ГБ)</option>
+              <option value="MINUTES">Минуты</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Личный лимит пользователя ({unit})</label>
             <input
               type="number"
               step="0.01"
               min="0.01"
               className="input-control"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              placeholder="15"
+              value={limitValue}
+              onChange={e => setLimitValue(e.target.value)}
+              placeholder={loadingLimits ? 'Загрузка...' : 'Например, 10'}
               autoFocus
             />
+            <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+              {hasSnapshot
+                ? 'Лимит загружен из Backend Core для группы пользователя.'
+                : 'Лимит не найден в Backend Core — укажите значение вручную.'}
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Длительность (виртуальных часов)</label>
-            <input
-              type="number"
-              min="1"
-              className="input-control"
-              value={durationHours}
-              onChange={e => setDurationHours(e.target.value)}
-              placeholder="6"
-            />
+          <div className="form-group" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            Генератор спишет случайные 15–50% от лимита равномерно за 6 виртуальных часов
+            (180 событий с шагом 120 виртуальных секунд).
           </div>
 
           <div className="modal-actions">

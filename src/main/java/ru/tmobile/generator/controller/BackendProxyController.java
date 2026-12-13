@@ -1,15 +1,27 @@
 package ru.tmobile.generator.controller;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.*;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestTemplate;
-
 import java.util.List;
 import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestTemplate;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @RestController
@@ -49,6 +61,30 @@ public class BackendProxyController {
         } catch (Exception e) {
             log.warn("Failed to proxy GET /groups from Backend: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(List.of());
+        }
+    }
+
+    @GetMapping("/groups/{groupId}/limits")
+    public ResponseEntity<Map<String, Object>> getGroupLimits(@PathVariable Long groupId) {
+        try {
+            String url = backendBaseUrl + "/api/v1/groups/" + groupId + "/limits";
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                    url, HttpMethod.GET, null,
+                    new ParameterizedTypeReference<>() {}
+            );
+            return ResponseEntity.ok(response.getBody());
+        } catch (org.springframework.web.client.HttpClientErrorException e) {
+            log.warn("Failed to proxy GET /groups/{}/limits from Backend: {}", groupId, e.getMessage());
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of(
+                    "error", "Не удалось получить лимиты группы",
+                    "group_id", groupId
+            ));
+        } catch (Exception e) {
+            log.warn("Failed to proxy GET /groups/{}/limits from Backend: {}", groupId, e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of(
+                    "error", "Не удалось получить лимиты группы",
+                    "group_id", groupId
+            ));
         }
     }
 

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useAdmin } from '../../context/AdminContext';
 
+type ResourceType = 'TRAFFIC' | 'MINUTES';
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -14,9 +16,12 @@ export const DelayedEventModal: React.FC<Props> = ({
 }) => {
   const { sendDelayedEvent, showToast } = useAdmin();
   const [amount, setAmount] = useState<string>('1.5');
+  const [resourceType, setResourceType] = useState<ResourceType>('TRAFFIC');
   const [hoursAgo, setHoursAgo] = useState<string>('3');
 
   if (!isOpen) return null;
+
+  const unit = resourceType === 'TRAFFIC' ? 'ГБ' : 'мин';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +44,7 @@ export const DelayedEventModal: React.FC<Props> = ({
     await sendDelayedEvent({
       userId: selectedUserId,
       amount: parsedAmount,
+      resourceType,
       hoursAgo: parsedHours
     });
     onClose();
@@ -51,7 +57,19 @@ export const DelayedEventModal: React.FC<Props> = ({
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Объём (ГБ)</label>
+            <label className="form-label">Тип ресурса</label>
+            <select
+              className="input-control"
+              value={resourceType}
+              onChange={e => setResourceType(e.target.value as ResourceType)}
+            >
+              <option value="TRAFFIC">Трафик (ГБ)</option>
+              <option value="MINUTES">Минуты</option>
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Объём ({unit})</label>
             <input
               type="number"
               step="0.01"

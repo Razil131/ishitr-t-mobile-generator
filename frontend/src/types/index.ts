@@ -38,10 +38,16 @@ export interface SystemInfo {
   lastEvent: string | null;
 }
 
+export type ResourceType = 'TRAFFIC' | 'MINUTES';
+export type TaskType = 'BACKGROUND' | 'ANOMALY';
+
 export interface ActiveGeneration {
+  key: string;
   id: number;
   target: string;
   targetType: 'user' | 'group';
+  resourceType: ResourceType;
+  taskType: TaskType;
   type: string;
   mode: string;
   modeLabel: string;
@@ -52,32 +58,50 @@ export interface ActiveGeneration {
 export interface InstantDeductPayload {
   userId: number;
   amount: number;
-  resourceType: 'TRAFFIC' | 'MINUTES';
+  resourceType: ResourceType;
+}
+
+export interface DuplicateEventsPayload {
+  userId: number;
+  amount: number;
+  resourceType: ResourceType;
+  repeatCount: number;
 }
 
 export interface AnomalyPayload {
   userId: number;
-  amount: number;
-  durationHours: number;
+  resourceType: ResourceType;
+  limitValue: number;
 }
 
 export interface DelayedEventPayload {
   userId: number;
   amount: number;
+  resourceType: ResourceType;
   hoursAgo: number;
 }
 
 export interface BulkGeneratePayload {
-  count: number;
-  resourceType: 'TRAFFIC' | 'MINUTES';
+  resourceType: ResourceType;
+  bgMode: 'simple' | 'realistic';
+  intervalSec?: number;
+  profile?: 'STANDARD' | 'TRIP';
 }
 
 export interface BackgroundGenPayload {
   targetMode: 'user' | 'group';
   targetId: number;
+  resourceType: ResourceType;
   bgMode: 'simple' | 'realistic';
   intervalSec?: number;
   profile?: 'STANDARD' | 'TRIP';
+}
+
+export interface StopGenerationPayload {
+  key: string;
+  userId: number;
+  resourceType: ResourceType;
+  taskType: TaskType;
 }
 
 export interface ToastMessage {

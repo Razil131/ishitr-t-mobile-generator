@@ -1,17 +1,28 @@
 package ru.tmobile.generator.controller;
 
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
 import ru.tmobile.generator.client.BackendUsersClient;
-import ru.tmobile.generator.model.GeneratorApiModels.*;
+import ru.tmobile.generator.model.GeneratorApiModels.GenerationStatusResponse;
+import ru.tmobile.generator.model.GeneratorApiModels.MassGenerationStartResponse;
+import ru.tmobile.generator.model.GeneratorApiModels.StartAllGenerationRequest;
+import ru.tmobile.generator.model.GeneratorApiModels.StartUserGenerationRequest;
+import ru.tmobile.generator.model.GeneratorApiModels.StopUserGenerationRequest;
+import ru.tmobile.generator.model.GeneratorApiModels.TaskInfo;
 import ru.tmobile.generator.model.ProfileType;
 import ru.tmobile.generator.service.BackgroundGenerationService;
-
-import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @RestController
@@ -39,7 +50,7 @@ public class GeneratorController {
                 interval
         );
 
-        return ResponseEntity.ok(Map.of(
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "status", "started",
                 "user_id", request.userId().toString(),
                 "resource_type", request.resourceType().name()
@@ -54,7 +65,7 @@ public class GeneratorController {
         
         backgroundGenerationService.stopBackgroundGeneration(request.userId(), request.resourceType());
 
-        return ResponseEntity.ok(Map.of(
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "status", "stopped",
                 "user_id", request.userId().toString(),
                 "resource_type", request.resourceType().name()
@@ -98,13 +109,6 @@ public class GeneratorController {
         String message = String.format("Массовая генерация запущена для %d пользователей. %d пользователей проигнорированы (уже активны).", startedCount, ignoredCount);
 
         return ResponseEntity.ok(new MassGenerationStartResponse(userIds.size(), startedCount, ignoredCount, message));
-    }
-
-    @PostMapping("/all/stop")
-    public ResponseEntity<Map<String, String>> stopAllGeneration() {
-        log.info("Stopping all background generation");
-        backgroundGenerationService.stopAllBackgroundGeneration();
-        return ResponseEntity.ok(Map.of("status", "all_stopped"));
     }
 
     @GetMapping("/status")

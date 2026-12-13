@@ -18,8 +18,10 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import ru.tmobile.generator.config.GeneratorBackgroundProperties;
 import ru.tmobile.generator.exception.GenerationAlreadyStartedException;
+import ru.tmobile.generator.exception.GenerationNotStartedException;
 import ru.tmobile.generator.model.ConsumptionEvent;
 import ru.tmobile.generator.model.GenerationMode;
+import ru.tmobile.generator.model.GeneratorApiModels.UserLimitSnapshot;
 import ru.tmobile.generator.model.ProfileType;
 import ru.tmobile.generator.model.ResourceType;
 import ru.tmobile.generator.profile.TripProfilePlanner;
@@ -107,8 +109,7 @@ public class BackgroundGenerationService {
         TaskContext context = activeTasks.remove(key);
 
         if (context == null) {
-            log.debug("No active background generation for user {} type {}, nothing to stop", userId, resourceType);
-            return;
+            throw new GenerationNotStartedException(userId, resourceType);
         }
 
         context.future().cancel(false);
@@ -304,14 +305,20 @@ public class BackgroundGenerationService {
         activeAnomalies.clear();
     }
 
-    public void startAnomaly(Long userId, ResourceType resourceType) {
+    public void startAnomaly(Long userId, ResourceType resourceType, List<UserLimitSnapshot> userLimits) {
         if (activeAnomalies.containsKey(userId)) {
             throw new GenerationAlreadyStartedException(userId, resourceType);
         }
 
+        double limitValue = userLimits.stream()
+                .filter(limit -> limit.resourceType() == resourceType)
+                .map(UserLimitSnapshot::limitValue)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "user_limits must contain snapshot for resource_type " + resourceType));
+
         double percent = 15.0 + Math.random() * 35.0;
-        double baseDaily = (resourceType == ResourceType.TRAFFIC) ? 0.4 : 60.0;
-        double totalAmount = baseDaily * percent / 100.0;
+        double totalAmount = limitValue * percent / 100.0;
 
         int totalEvents = 180;
         double amountPerEvent = totalAmount / totalEvents;
@@ -322,23 +329,39 @@ public class BackgroundGenerationService {
 
         AnomalyState state = new AnomalyState(
                 userId, resourceType, amountPerEvent, startTime,
-                durationVirtualSeconds, intervalVirtualSeconds, 0, startTime
+                durationVirtualSeconds, intervalVirtualSeconds, 1, startTime
         );
+
+        publisher.publish(ConsumptionEvent.create(
+                userId,
+                resourceType,
+                amountPerEvent,
+                startTime,
+                systemZoneId
+        ));
 
         Runnable task = () -> tickAnomaly(userId);
         ScheduledFuture<?> future = scheduledExecutorService.scheduleAtFixedRate(task, 0, 50, TimeUnit.MILLISECONDS);
 
         activeAnomalies.put(userId, new AnomalyContext(state, future));
-        log.info("Anomaly started for user {} type {} totalAmount={} events={}",
-                userId, resourceType, totalAmount, totalEvents);
+        log.info("Anomaly started for user {} type {} limit={} percent={} totalAmount={} events={}",
+                userId, resourceType, limitValue, percent, totalAmount, totalEvents);
     }
 
     public void stopAnomaly(Long userId) {
-        AnomalyContext ctx = activeAnomalies.remove(userId);
-        if (ctx != null) {
-            ctx.future().cancel(false);
-            log.info("Anomaly stopped for user {}", userId);
+        if (!removeAnomaly(userId)) {
+            throw new GenerationNotStartedException(userId, ResourceType.TRAFFIC);
         }
+        log.info("Anomaly stopped for user {}", userId);
+    }
+
+    private boolean removeAnomaly(Long userId) {
+        AnomalyContext ctx = activeAnomalies.remove(userId);
+        if (ctx == null) {
+            return false;
+        }
+        ctx.future().cancel(false);
+        return true;
     }
 
     private void tickAnomaly(Long userId) {

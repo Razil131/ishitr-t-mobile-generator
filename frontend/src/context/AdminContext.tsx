@@ -7,17 +7,20 @@ import {
   SystemInfo,
   ActiveGeneration,
   InstantDeductPayload,
+  DuplicateEventsPayload,
   AnomalyPayload,
   DelayedEventPayload,
   BulkGeneratePayload,
   BackgroundGenPayload,
+  StopGenerationPayload,
   ToastMessage
 } from '../types';
 import {
   usersApi,
   tariffsApi,
   timeApi,
-  eventsApi
+  eventsApi,
+  resourceUnit
 } from '../api';
 import { formatTimeOnly } from '../utils/datetime';
 
@@ -47,11 +50,13 @@ interface AdminContextType {
   refreshGroups: () => Promise<void>;
   // Events
   instantDeduct: (payload: InstantDeductPayload) => Promise<void>;
+  sendDuplicateEvents: (payload: DuplicateEventsPayload) => Promise<void>;
   startAnomaly: (payload: AnomalyPayload, targetLabel: string) => Promise<void>;
   sendDelayedEvent: (payload: DelayedEventPayload) => Promise<void>;
   bulkGenerate: (payload: BulkGeneratePayload) => Promise<void>;
   startBackgroundGen: (payload: BackgroundGenPayload, targetLabel: string) => Promise<void>;
-  stopGeneration: (id: number) => Promise<void>;
+  stopGeneration: (payload: StopGenerationPayload) => Promise<void>;
+  stopAllGenerations: () => Promise<void>;
 }
 
 const AdminContext = createContext<AdminContextType | null>(null);
@@ -78,8 +83,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const lastRealTimeRef = useRef<number>(Date.now());
   const usersRef = useRef<User[]>([]);
+  const groupsRef = useRef<FamilyGroup[]>([]);
+  const activeGenerationsRef = useRef<ActiveGeneration[]>([]);
   const systemInfoRef = useRef(systemInfo);
   systemInfoRef.current = systemInfo;
+  usersRef.current = users;
+  groupsRef.current = groups;
+  activeGenerationsRef.current = activeGenerations;
 
   // Toast notification helper
   const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -277,12 +287,33 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const startAnomaly = async (payload: AnomalyPayload, targetLabel: string) => {
     try {
       const newGen = await eventsApi.startAnomaly(payload, targetLabel);
-      setActiveGenerations(prev => [...prev, newGen]);
+      setActiveGenerations(prev => [...prev.filter(g => g.key !== newGen.key), newGen]);
       const timeStr = formatTimeOnly(systemInfo.virtualTime);
-      setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Аномалия ${payload.amount} ГБ` }));
-      showToast(`Аномалия запущена: ${payload.amount} ГБ за ${payload.durationHours} виртуальных часов`, 'success');
+      const unit = resourceUnit(payload.resourceType);
+      setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Аномалия ${payload.resourceType === 'TRAFFIC' ? 'трафика' : 'минут'} (15–50% от лимита ${payload.limitValue} ${unit})` }));
+      showToast(`Аномалия запущена: 15–50% от лимита ${payload.limitValue} ${unit} за 6 виртуальных часов`, 'success');
     } catch {
       showToast('Ошибка при запуске аномалии', 'error');
+    }
+  };
+
+  const sendDuplicateEvents = async (payload: DuplicateEventsPayload) => {
+    try {
+      const result = await eventsApi.sendDuplicateEvents(payload);
+      const user = users.find(u => u.id === payload.userId);
+      const unit = resourceUnit(payload.resourceType);
+      const timeStr = formatTimeOnly(systemInfo.virtualTime);
+      setSystemInfo(prev => ({
+        ...prev,
+        lastEvent: `${timeStr} — ${result.repeatCount} копий события (event_id ${result.eventId.slice(0, 8)}…)`
+      }));
+      showToast(
+        `Отправлено ${result.repeatCount} копий события для ${user?.name || 'пользователя'}: ` +
+          `ожидается одно списание ${payload.amount} ${unit} (BR-04)`,
+        'success'
+      );
+    } catch {
+      showToast('Ошибка при отправке копий события', 'error');
     }
   };
 
@@ -291,7 +322,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       await eventsApi.sendDelayedEvent(payload);
       const eventTime = new Date(systemInfo.virtualTime.getTime() - payload.hoursAgo * 3600000);
       const timeStr = formatTimeOnly(eventTime);
-      setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} (запоздалое) — ${payload.amount} ГБ` }));
+      const unit = resourceUnit(payload.resourceType);
+      setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} (запоздалое) — ${payload.amount} ${unit}` }));
       showToast(`Запоздалое событие опубликовано (время: ${timeStr})`, 'success');
     } catch {
       showToast('Ошибка при отправке запоздалого события', 'error');
@@ -302,8 +334,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const res = await eventsApi.bulkGenerate(payload);
       const timeStr = formatTimeOnly(systemInfo.virtualTime);
-      setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Массовая генерация (${res.generatedCount} соб.)` }));
-      showToast(`Сгенерировано ${payload.count} событий для ${users.length} пользователей`, 'success');
+      const unit = resourceUnit(payload.resourceType);
+      setSystemInfo(prev => ({ ...prev, lastEvent: `${timeStr} — Массовая генерация (${res.startedCount} польз., ${unit})` }));
+      showToast(
+        `Массовая генерация: запущено для ${res.startedCount} из ${res.totalActiveUsers} пользователей` +
+          (res.ignoredCount > 0 ? `, уже активны: ${res.ignoredCount}` : ''),
+        'success'
+      );
     } catch {
       showToast('Ошибка при массовой генерации', 'error');
     }
@@ -311,27 +348,69 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const startBackgroundGen = async (payload: BackgroundGenPayload, targetLabel: string) => {
     try {
-      const newGen = await eventsApi.startBackgroundGeneration(payload, targetLabel);
-      setActiveGenerations(prev => [...prev, newGen]);
-      showToast(`Фоновая генерация запущена (${newGen.modeLabel})`, 'success');
+      const result = await eventsApi.startBackgroundGeneration(
+        payload,
+        usersRef.current,
+        targetLabel
+      );
+      if (result.started === 0) {
+        showToast('Не удалось запустить генерацию: цели уже активны или не найдены', 'error');
+        return;
+      }
+      setActiveGenerations(prev => {
+        const keys = new Set(result.generations.map(g => g.key));
+        return [...prev.filter(g => !keys.has(g.key)), ...result.generations];
+      });
+      showToast(
+        `Фоновая генерация запущена: ${result.started}` +
+          (result.ignored > 0 ? `, проигнорировано: ${result.ignored}` : ''),
+        'success'
+      );
     } catch {
       showToast('Ошибка при запуске фоновой генерации', 'error');
     }
   };
 
-  const stopGeneration = async (id: number) => {
+  const stopGeneration = async (payload: StopGenerationPayload) => {
     try {
-      const targetGen = activeGenerations.find(g => g.id === id);
-      if (targetGen?.type === 'Аномалия') {
-        await eventsApi.stopAnomaly(id);
-      } else {
-        await eventsApi.stopGeneration(id);
-      }
-      setActiveGenerations(prev => prev.filter(g => g.id !== id));
-      showToast(`Генерация остановлена: ${targetGen?.target || id}`, 'success');
+      const targetGen = activeGenerationsRef.current.find(g => g.key === payload.key);
+      await eventsApi.stopGeneration(payload);
+      setActiveGenerations(prev => prev.filter(g => g.key !== payload.key));
+      showToast(`Генерация остановлена: ${targetGen?.target || payload.userId}`, 'success');
     } catch {
       showToast('Ошибка при остановке генерации', 'error');
+      eventsApi.getActiveGenerations(usersRef.current).then(setActiveGenerations).catch(() => {});
     }
+  };
+
+  const stopAllGenerations = async () => {
+    const tasks = [...activeGenerationsRef.current];
+    if (tasks.length === 0) {
+      showToast('Нет активных генераций', 'info');
+      return;
+    }
+
+    let stopped = 0;
+    let failed = 0;
+    for (const task of tasks) {
+      try {
+        await eventsApi.stopGeneration({
+          key: task.key,
+          userId: task.id,
+          resourceType: task.resourceType,
+          taskType: task.taskType
+        });
+        stopped++;
+      } catch {
+        failed++;
+      }
+    }
+
+    eventsApi.getActiveGenerations(usersRef.current).then(setActiveGenerations).catch(() => {});
+    showToast(
+      `Остановлено: ${stopped}` + (failed > 0 ? `, ошибок: ${failed}` : ''),
+      failed > 0 ? 'error' : 'success'
+    );
   };
 
   return (
@@ -358,11 +437,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         refreshUsers,
         refreshGroups,
         instantDeduct,
+        sendDuplicateEvents,
         startAnomaly,
         sendDelayedEvent,
         bulkGenerate,
         startBackgroundGen,
-        stopGeneration
+        stopGeneration,
+        stopAllGenerations
       }}
     >
       {children}

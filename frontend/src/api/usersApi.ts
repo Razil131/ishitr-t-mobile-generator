@@ -22,6 +22,33 @@ interface GroupRaw {
   name?: string;
 }
 
+interface UserLimitDetailRaw {
+  resource_type: 'TRAFFIC' | 'MINUTES';
+  limit_value: number;
+  used_value: number;
+  status: 'NOT_SET' | 'ACTIVE' | 'BLOCKED';
+}
+
+interface MemberLimitsRaw {
+  user_id: number;
+  phone_number: string;
+  name?: string;
+  role: string;
+  limits: UserLimitDetailRaw[];
+}
+
+interface GroupLimitsRaw {
+  group_id: number;
+  members: MemberLimitsRaw[];
+}
+
+export interface UserLimit {
+  resourceType: 'TRAFFIC' | 'MINUTES';
+  limitValue: number;
+  usedValue: number;
+  status: 'NOT_SET' | 'ACTIVE' | 'BLOCKED';
+}
+
 function mapUser(raw: UserRaw): User {
   return {
     id: raw.user_id,
@@ -78,5 +105,22 @@ export const usersApi = {
       console.warn('[API] Failed to fetch groups, returning empty list:', e);
       return [];
     }
+  },
+
+  async getUserLimits(groupId: number, userId: number): Promise<UserLimit[]> {
+    if (!groupId) {
+      return [];
+    }
+    const raw = await apiRequest<GroupLimitsRaw>(`/groups/${groupId}/limits`, {}, true);
+    const member = (raw?.members || []).find(m => m.user_id === userId);
+    if (!member) {
+      return [];
+    }
+    return (member.limits || []).map(limit => ({
+      resourceType: limit.resource_type,
+      limitValue: limit.limit_value,
+      usedValue: limit.used_value,
+      status: limit.status
+    }));
   }
 };

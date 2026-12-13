@@ -1,13 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { useAdmin } from '../context/AdminContext';
 import { InstantDeductModal } from '../components/modals/InstantDeductModal';
+import { DuplicateEventsModal } from '../components/modals/DuplicateEventsModal';
 import { AnomalyModal } from '../components/modals/AnomalyModal';
 import { DelayedEventModal } from '../components/modals/DelayedEventModal';
 import { BulkGenerateModal } from '../components/modals/BulkGenerateModal';
 
 type TargetMode = 'user' | 'group';
 type BgMode = 'simple' | 'realistic';
-type ActiveModal = 'instantDeduct' | 'anomaly' | 'delayed' | 'bulk' | null;
+type ResourceType = 'TRAFFIC' | 'MINUTES';
+type ActiveModal = 'instantDeduct' | 'duplicate' | 'anomaly' | 'delayed' | 'bulk' | null;
 
 export const EventEmulationView: React.FC = () => {
   const {
@@ -16,6 +18,7 @@ export const EventEmulationView: React.FC = () => {
     activeGenerations,
     startBackgroundGen,
     stopGeneration,
+    stopAllGenerations,
     showToast
   } = useAdmin();
 
@@ -24,6 +27,7 @@ export const EventEmulationView: React.FC = () => {
   const [selectedUserId, setSelectedUserId] = useState<number | null>(users[0]?.id || 1);
 
   // Background gen settings
+  const [resourceType, setResourceType] = useState<ResourceType>('TRAFFIC');
   const [bgMode, setBgMode] = useState<BgMode>('simple');
   const [intervalSec, setIntervalSec] = useState<number>(5);
   const [profile, setProfile] = useState<'STANDARD' | 'TRIP'>('STANDARD');
@@ -70,12 +74,17 @@ export const EventEmulationView: React.FC = () => {
       showToast('Выберите группу', 'error');
       return;
     }
+    if (resourceType === 'MINUTES' && bgMode === 'realistic' && profile === 'TRIP') {
+      showToast('Профиль Trip доступен только для трафика', 'error');
+      return;
+    }
 
     const targetId = targetMode === 'user' ? (selectedUserId as number) : (selectedGroupId as number);
     await startBackgroundGen(
       {
         targetMode,
         targetId,
+        resourceType,
         bgMode,
         intervalSec,
         profile
@@ -167,7 +176,16 @@ export const EventEmulationView: React.FC = () => {
           <div className="action-box-link">Настроить →</div>
         </div>
 
-        {/* Action 2 */}
+        {/* Action 2: idempotency demo */}
+        <div className="action-box" onClick={() => setActiveModal('duplicate')}>
+          <div>
+            <div className="action-box-title">Проверить идемпотентность</div>
+            <div className="action-box-desc">Несколько копий события с одним event_id</div>
+          </div>
+          <div className="action-box-link">Настроить →</div>
+        </div>
+
+        {/* Action 3 */}
         <div className="action-box" onClick={() => setActiveModal('anomaly')}>
           <div>
             <div className="action-box-title">Запустить аномалию</div>
@@ -176,7 +194,7 @@ export const EventEmulationView: React.FC = () => {
           <div className="action-box-link">Настроить →</div>
         </div>
 
-        {/* Action 3 */}
+        {/* Action 4 */}
         <div className="action-box" onClick={() => setActiveModal('delayed')}>
           <div>
             <div className="action-box-title">Запоздалое событие</div>
@@ -185,7 +203,7 @@ export const EventEmulationView: React.FC = () => {
           <div className="action-box-link">Настроить →</div>
         </div>
 
-        {/* Action 4 */}
+        {/* Action 5 */}
         <div className="action-box" onClick={() => setActiveModal('bulk')}>
           <div>
             <div className="action-box-title">Массовая генерация</div>
@@ -198,6 +216,24 @@ export const EventEmulationView: React.FC = () => {
       {/* 3. Background Generation Card */}
       <div className="admin-card">
         <h3 className="card-title">Фоновая генерация</h3>
+
+        <div className="form-group" style={{ maxWidth: '400px' }}>
+          <label className="form-label">Тип ресурса</label>
+          <select
+            className="input-control"
+            value={resourceType}
+            onChange={e => {
+              const next = e.target.value as ResourceType;
+              setResourceType(next);
+              if (next === 'MINUTES') {
+                setProfile('STANDARD');
+              }
+            }}
+          >
+            <option value="TRAFFIC">Трафик (ГБ)</option>
+            <option value="MINUTES">Минуты</option>
+          </select>
+        </div>
 
         <div className="toggle-tab-group">
           <button
@@ -234,7 +270,7 @@ export const EventEmulationView: React.FC = () => {
               onChange={e => setProfile(e.target.value as 'STANDARD' | 'TRIP')}
             >
               <option value="STANDARD">Standard — обычное использование</option>
-              <option value="TRIP">Trip — симуляция поездки</option>
+              <option value="TRIP" disabled={resourceType === 'MINUTES'}>Trip — симуляция поездки (только трафик)</option>
             </select>
           </div>
         )}
@@ -251,6 +287,11 @@ export const EventEmulationView: React.FC = () => {
       {/* 4. Active Generations Section */}
       <div className="section-header">
         <h2 className="section-title">Активные генерации</h2>
+        {activeGenerations.length > 0 && (
+          <button className="btn-danger-pill" onClick={stopAllGenerations}>
+            Остановить все
+          </button>
+        )}
       </div>
       <div className="table-wrapper">
         <table className="admin-table">
@@ -258,6 +299,7 @@ export const EventEmulationView: React.FC = () => {
             <tr>
               <th>Цель</th>
               <th>Тип</th>
+              <th>Ресурс</th>
               <th>Режим</th>
               <th>Статус</th>
               <th>Запущено</th>
@@ -267,15 +309,16 @@ export const EventEmulationView: React.FC = () => {
           <tbody>
             {activeGenerations.length === 0 ? (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-secondary)' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: 'var(--text-secondary)' }}>
                   Нет активных генераций
                 </td>
               </tr>
             ) : (
               activeGenerations.map(gen => (
-                <tr key={gen.id}>
+                <tr key={gen.key}>
                   <td>{gen.target}</td>
                   <td>{gen.type}</td>
+                  <td>{gen.resourceType === 'TRAFFIC' ? 'Трафик' : 'Минуты'}</td>
                   <td>{gen.modeLabel}</td>
                   <td>
                     <span className="status-indicator active">
@@ -287,7 +330,12 @@ export const EventEmulationView: React.FC = () => {
                   <td>
                     <button
                       className="btn-danger-pill"
-                      onClick={() => stopGeneration(gen.id)}
+                      onClick={() => stopGeneration({
+                        key: gen.key,
+                        userId: gen.id,
+                        resourceType: gen.resourceType,
+                        taskType: gen.taskType
+                      })}
                     >
                       Стоп
                     </button>
@@ -302,6 +350,12 @@ export const EventEmulationView: React.FC = () => {
       {/* Modal Dialogs */}
       <InstantDeductModal
         isOpen={activeModal === 'instantDeduct'}
+        onClose={() => setActiveModal(null)}
+        selectedUserId={selectedUserId}
+      />
+
+      <DuplicateEventsModal
+        isOpen={activeModal === 'duplicate'}
         onClose={() => setActiveModal(null)}
         selectedUserId={selectedUserId}
       />
