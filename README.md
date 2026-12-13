@@ -28,11 +28,12 @@
 
 - ✅ **Фоновая генерация** - `SIMPLE` (постоянный объём) и `REALISTIC` (профили `STANDARD` и `TRIP`) для трафика и минут.
 - ✅ **Массовый запуск** - старт генерации для всех активных пользователей бэкенда с пропуском уже запущенных задач.
-- ✅ **Мгновенные действия** - разовое списание ресурса и отправка запоздалого события (`hours_ago`).
-- ✅ **Аномалии** - всплеск потребления **15–50%** от суточной базы в течение 6 виртуальных часов.
+- ⚠️ **Остановка** - только по пользователю и типу ресурса (`/events/background/user/stop`); эндпоинта массовой остановки нет.
+- ✅ **Мгновенные действия** - разовое списание ресурса, отправка запоздалого события (`hours_ago`) и дубликаты одного `event_id` (проверка BR-04).
+- ✅ **Аномалии** - всплеск потребления **15–50%** от значения лимита (`limit_value`) за 6 виртуальных часов.
 - ✅ **Виртуальные часы** - глобальное ускорение (**1…1 000 000×**), пауза, продолжение и сброс; состояние транслируется в бэкенд через Kafka.
 - ✅ **React-админ-панель** - дашборд, эмуляция событий, управление временем и тарифами.
-- ✅ **Прокси к бэкенду** - чтение пользователей, групп и тарифов без прямого доступа из браузера.
+- ✅ **Прокси к бэкенду** - пользователи, группы и лимиты без прямого доступа из браузера, а также чтение/создание/удаление тарифов.
 
 ---
 
@@ -122,10 +123,18 @@ Dev-сервер поднимается на http://localhost:3000 и прокс
 | `generator.trip-min-events-in-burst` / `max` | `1` / `4`      | Количество событий в серии `TRIP`                   |
 | `generator.trip-delay-min-minutes` / `max` | `2` / `5`       | Задержка отправки событий `TRIP` (мин.)             |
 | `VITE_API_BASE_URL`                 | `/api/v1/generator`       | Базовый URL API для админ-панели (`frontend/.env`)  |
+| `VITE_GENERATOR_API_KEY`            | - (не задан)              | API-ключ по умолчанию для панели; иначе ключ вводится в UI и хранится в `localStorage` |
 
 ---
 
 ## 🔌 API
+
+### Проверка состояния
+
+| Метод | Путь     | Описание                              |
+| :---- | :------- | :------------------------------------ |
+| GET   | `/health` | Liveness-проверка (без `X-API-Key`)   |
+| GET   | `/ready`  | Readiness-проверка (без `X-API-Key`)  |
 
 ### Управление генерацией - `/api/v1/generator`
 
@@ -134,9 +143,9 @@ Dev-сервер поднимается на http://localhost:3000 и прокс
 | POST  | `/events/background/user/start`   | Запуск фоновой генерации для пользователя   |
 | POST  | `/events/background/user/stop`    | Остановка генерации пользователя            |
 | POST  | `/events/background/all/start`    | Массовый запуск для всех активных пользователей |
-| POST  | `/events/background/all/stop`     | Остановка всех генераций                    |
 | GET   | `/events/background/status`       | Список активных задач                       |
 | POST  | `/events/instant-deduct`          | Мгновенное списание ресурса                 |
+| POST  | `/events/duplicate`               | Повторная публикация одного `event_id` (`repeat_count` 2…50) |
 | POST  | `/events/anomaly/user/start`      | Запуск аномалии                             |
 | POST  | `/events/anomaly/user/stop`       | Остановка аномалии                          |
 | POST  | `/events/delayed`                 | Запоздалое событие (`hours_ago` часов назад) |
@@ -146,27 +155,17 @@ Dev-сервер поднимается на http://localhost:3000 и прокс
 | POST  | `/time/resume`                    | Продолжение после паузы                     |
 | POST  | `/time/reset`                     | Сброс времени и множителя                   |
 
-**Параметры генерации:** `user_id`, `resource_type` (`TRAFFIC` | `MINUTES`), `mode` (`SIMPLE` | `REALISTIC`), `profile_type` (`STANDARD` | `TRIP`), `interval_seconds`. Профиль `TRIP` доступен только для `REALISTIC` + `TRAFFIC` - иначе запрос отклоняется.
+**Параметры генерации:** `user_id`, `resource_type` (`TRAFFIC` | `MINUTES`), `mode` (`SIMPLE` | `REALISTIC`), `profile_type` (`STANDARD` | `TRIP`), `interval_seconds`. Профиль `TRIP` учитывается только в `REALISTIC`; `TRIP` для `MINUTES` отклоняется с **400**. Если `interval_seconds` не передан, используется **60** секунд.
 
-### API для админ-панели - `/api`
+### Как ходит админ-панель
 
-Эндпоинты под `/api` предназначены для SPA и работают с плоскими JSON-объектами:
+Отдельного «плоского» API для SPA нет: панель обращается к тем же `/api/v1/generator/**` и к прокси `/api/v1/**` (пользователи, группы, тарифы) и сама добавляет заголовок `X-API-Key`.
 
-| Метод  | Путь                          | Описание                          |
-| :----- | :---------------------------- | :-------------------------------- |
-| GET    | `/time/status`                | Статус виртуальных часов          |
-| POST   | `/time/multiplier`            | Установка множителя               |
-| POST   | `/time/pause` `/resume` `/reset` | Управление временем           |
-| GET    | `/users` `/groups` `/tariffs` | Данные для дашборда               |
-| POST   | `/tariffs`                    | Создание тарифа                   |
-| DELETE | `/tariffs/{id}`               | Удаление тарифа                   |
-| POST   | `/events/instant-deduct` `/anomaly` `/delayed` `/bulk` `/background-start` | Эмуляция событий |
-| POST   | `/events/background-stop/{id}` | Остановка фоновой генерации      |
-| GET    | `/events/active`              | Активные генерации                |
+Статус виртуальных часов панель берёт из `GET /api/v1/generator/time` (поле `virtual_time`/`multiplier`/`is_paused`).
 
 ### Прокси к бэкенду - `/api/v1`
 
-`GET /users`, `GET /groups`, `GET /tariffs`, `POST /tariffs`, `DELETE /tariffs/{id}` - проксируются на `backend.api.base-url`. При недоступности бэкенда возвращается **502**.
+`GET /users`, `GET /groups`, `GET /groups/{groupId}/limits`, `GET /tariffs`, `POST /tariffs`, `DELETE /tariffs/{id}` - проксируются на `backend.api.base-url`. При недоступности бэкенда возвращается **502**; для `GET /groups/{groupId}/limits` и `DELETE /tariffs/{id}` HTTP-статус ошибки бэкенда пробрасывается как есть.
 
 Каждый исходящий запрос к Backend Core API автоматически получает заголовок `Authorization: Bearer <service JWT>` (см. [Аутентификация](#-аутентификация)); бэкенд требует его на всех эндпоинтах, кроме `/api/v1/auth/*` и `/api/v1/health`.
 
@@ -174,12 +173,12 @@ Dev-сервер поднимается на http://localhost:3000 и прокс
 
 ## 🔐 Аутентификация
 
-Все эндпоинты `/api/**` — управление генерацией, прокси к бэкенду и API панели — защищены общим ключом. Ключ передаётся в заголовке `X-API-Key` и задаётся переменной окружения `GENERATOR_API_KEY`.
+Все эндпоинты `/api/**` — управление генерацией и прокси к бэкенду — защищены общим ключом. Ключ передаётся в заголовке `X-API-Key` и задаётся переменной окружения `GENERATOR_API_KEY`.
 
 - Без ключа приложение **не стартует**: `IllegalStateException: GENERATOR_API_KEY environment variable is not set`.
 - Публичные пути без ключа: `/health`, `/ready` и статика SPA (`/`, `/index.html`, `/assets/**`).
 - Ошибки: **401** `UNAUTHORIZED` (заголовок отсутствует или пуст), **403** `FORBIDDEN` (ключ не совпадает) в формате `ErrorResponse` (`error_code`, `message`, `timestamp`, `trace_id`).
-- Админ-панель при первом запросе показывает модалку ввода ключа и хранит его в `localStorage` (ключ `generator_api_key`); 
+- Админ-панель при первом запросе показывает модалку ввода ключа и хранит его в `localStorage` (ключ `generator_api_key`).
 
 ```bash
 curl -H "X-API-Key: dev-key" http://localhost:8082/api/v1/generator/time
@@ -189,7 +188,7 @@ curl -H "X-API-Key: dev-key" http://localhost:8082/api/v1/generator/time
 
 GENERATOR_API_KEY защищает только API генератора и не подходит для бэкенда (п. 6.4 архитектуры). Для запросов generator→backend используется отдельный **сервисный JWT**: `BackendServiceTokenProvider` подписывает его HS256 общим с бэкендом `JWT_SECRET` и проставляет claims `user_id` (по умолчанию `1`) и `role` (по умолчанию `ADMIN`), а `BackendAuthInterceptor` добавляет `Authorization: Bearer ...` ко всем вызовам через `RestTemplate` - прокси `/api/v1/**` и `BackendUsersClient`.
 
-- Без `JWT_SECRET` приложение **не стартует**: `IllegalStateException: JWT_SECRET environment variable is not set`.
+- Без `JWT_SECRET` приложение **не стартует**: `IllegalStateException: JWT_SECRET environment variable is not set; generator cannot authenticate against Backend Core API`.
 - Токен живёт **15 минут** и выпускается заново на каждый запрос - ротация не требуется.
 
 ---
@@ -211,10 +210,11 @@ GENERATOR_API_KEY защищает только API генератора и не
 src/main/java/ru/tmobile/generator/
 ├── client/      # BackendUsersClient - получение активных пользователей
 ├── config/      # свойства генератора, RestTemplate, раздача SPA
-├── controller/  # управление генерацией, время, прокси, API для панели
+├── controller/  # управление генерацией, время, health, прокси к бэкенду
 ├── exception/   # ошибки с ErrorResponse по контракту OpenAPI
 ├── model/       # события, enum'ы и DTO запросов/ответов
 ├── profile/     # TripProfilePlanner - планирование серий событий TRIP
+├── security/    # API-ключ генератора и сервисный JWT для Backend Core API
 └── service/     # фоновая генерация, публикация событий, виртуальные часы
 ```
 
@@ -228,6 +228,8 @@ src/main/java/ru/tmobile/generator/
 .\gradlew.bat test      # Windows
 ./gradlew test          # Linux / macOS
 ```
+
+В проекте **11** тестовых классов: виртуальные часы, фоновая генерация и аномалии, публикация событий, API-ключ (`ApiKeyAuthenticationFilter`), сервисный JWT (`BackendServiceTokenProvider`, `BackendAuthInterceptor`), health-эндпоинты, контроллер времени и дубликаты событий.
 
 ---
 
