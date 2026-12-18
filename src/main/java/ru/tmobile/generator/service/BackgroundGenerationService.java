@@ -2,6 +2,7 @@ package ru.tmobile.generator.service;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -30,6 +31,7 @@ import ru.tmobile.generator.profile.TripProfilePlanner.TripPlan;
 @Service
 public class BackgroundGenerationService {
     private static final Logger log = LoggerFactory.getLogger(BackgroundGenerationService.class);
+    private static final DateTimeFormatter START_TIME_FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     private final ConcurrentHashMap<TaskKey, TaskContext> activeTasks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, AnomalyContext> activeAnomalies = new ConcurrentHashMap<>();
     private final VirtualClockService virtualClock;
@@ -97,7 +99,7 @@ public class BackgroundGenerationService {
             );
             Runnable task = createTask(userId, resourceType, mode, profileType, intervalSeconds);
             ScheduledFuture<?> future = scheduledExecutorService.scheduleAtFixedRate(task, 0, 50, TimeUnit.MILLISECONDS);
-            activeTasks.put(key, new TaskContext(generationTask, future));
+            activeTasks.put(key, new TaskContext(generationTask, future, now));
         } catch (Exception e){
             activeTasks.remove(key);
             throw e;
@@ -129,7 +131,11 @@ public class BackgroundGenerationService {
                     GenerationTask task = context.task();
 
                     if (task.mode() == GenerationMode.REALISTIC && task.profileType() == ProfileType.TRIP) {
-                        return new TaskContext(processTripPlan(task, curVirtualTime), context.future());
+                        return new TaskContext(
+                            processTripPlan(task, curVirtualTime),
+                            context.future(),
+                            context.startedAt()
+                        );
                     }
 
                     long virtualElapsedMillis = java.time.Duration.between(task.lastSentTime(), curVirtualTime).toMillis();
@@ -182,7 +188,7 @@ public class BackgroundGenerationService {
                             );
                         }
                     }
-                    return new TaskContext(task, context.future());
+                    return new TaskContext(task, context.future(), context.startedAt());
                 });
 
             } catch (Exception e) {
@@ -414,7 +420,8 @@ public class BackgroundGenerationService {
                 context.task().mode(),
                 context.task().profileType(),
                 context.task().intervalSeconds(),
-                "BACKGROUND"
+                "BACKGROUND",
+                context.startedAt().atZone(systemZoneId).format(START_TIME_FORMATTER)
             ));
         });
         
@@ -425,7 +432,8 @@ public class BackgroundGenerationService {
                 null,
                 null,
                 0,
-                "ANOMALY"
+                "ANOMALY",
+                ctx.state().startTime().atZone(systemZoneId).format(START_TIME_FORMATTER)
             ));
         });
         
@@ -438,7 +446,8 @@ public class BackgroundGenerationService {
         GenerationMode mode,
         ProfileType profileType,
         int intervalSeconds,
-        String taskType
+        String taskType,
+        String startedAt
     ) {}
 
     private record TaskKey(
@@ -467,7 +476,8 @@ public class BackgroundGenerationService {
 
     private record TaskContext(
         GenerationTask task,
-        ScheduledFuture<?> future
+        ScheduledFuture<?> future,
+        Instant startedAt
     ) {}
 
     private record TripState(

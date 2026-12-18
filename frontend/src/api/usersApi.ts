@@ -53,7 +53,7 @@ function mapUser(raw: UserRaw): User {
   return {
     id: raw.user_id,
     phone: raw.phone_number || '',
-    name: raw.name || `User #${raw.user_id}`,
+    name: raw.name?.trim() || raw.phone_number || `Пользователь #${raw.user_id}`,
     groupId: raw.group_id ?? 0,
     groupName: raw.group_name || '',
     role: (raw.role?.toLowerCase() as 'owner' | 'member') || 'member',
@@ -75,9 +75,9 @@ function mapGroup(raw: GroupRaw, owner?: User): FamilyGroup {
   };
   return {
     id: raw.group_id,
-    name: raw.name || (owner ? `Семья ${pluralizeSurname(owner.name)}` : `Группа #${raw.group_id}`),
+    name: raw.name?.trim() || (owner ? `Семья ${pluralizeSurname(owner.name)}` : `Группа #${raw.group_id}`),
     ownerId: raw.owner_id,
-    ownerName: raw.owner_name || owner?.name || '',
+    ownerName: raw.owner_name?.trim() || owner?.name || '',
     status: statusMap[raw.status] || 'Активна',
     membersCount: raw.members_count,
     maxMembers: 4,

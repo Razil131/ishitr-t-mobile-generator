@@ -120,7 +120,8 @@ public class GeneratorController {
                         t.mode(),
                         t.profileType(),
                         t.intervalSeconds(),
-                        t.taskType()
+                        t.taskType(),
+                        t.startedAt()
                 ))
                 .toList();
 

@@ -43,7 +43,8 @@ public final class GeneratorApiModels {
         @JsonProperty("mode") GenerationMode mode,
         @JsonProperty("profile_type") ProfileType profileType,
         @JsonProperty("interval_seconds") int intervalSeconds,
-        @JsonProperty("task_type") String taskType
+        @JsonProperty("task_type") String taskType,
+        @JsonProperty("started_at") String startedAt
     ) {}
 
     public record InstantDeductRequest(

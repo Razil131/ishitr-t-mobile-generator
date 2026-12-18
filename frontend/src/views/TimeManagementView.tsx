@@ -162,11 +162,6 @@ export const TimeManagementView: React.FC = () => {
             <span className="label">Активных потоков</span>
             <span className="val">{systemInfo.activeThreads}</span>
           </div>
-
-          <div className="key-value-row">
-            <span className="label">Последнее событие</span>
-            <span className="val">{systemInfo.lastEvent || '—'}</span>
-          </div>
         </div>
       </div>
     </div>

@@ -71,6 +71,13 @@ body {
   top: 0;
   height: 100vh;
   z-index: 50;
+  transition: width 0.2s ease, min-width 0.2s ease, padding 0.2s ease;
+}
+
+.app-sidebar.collapsed {
+  width: 76px;
+  min-width: 76px;
+  padding: 24px 10px;
 }
 
 .sidebar-logo-area {
@@ -78,6 +85,36 @@ body {
   align-items: center;
   gap: 12px;
   padding: 4px 8px 32px;
+}
+
+.app-sidebar.collapsed .sidebar-logo-area {
+  justify-content: center;
+  padding: 4px 0 32px;
+}
+
+.sidebar-toggle {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sidebar-toggle:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.app-sidebar.collapsed .sidebar-toggle {
+  margin-left: 0;
 }
 
 .tinkoff-logo-box {
@@ -100,6 +137,7 @@ body {
   font-weight: 700;
   color: #fff;
   letter-spacing: -0.2px;
+  white-space: nowrap;
 }
 
 .sidebar-nav {
@@ -137,11 +175,36 @@ body {
   font-weight: 700;
 }
 
+.nav-item-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.nav-item-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 12px;
+}
+
+.app-sidebar.collapsed .nav-item-label {
+  display: none;
+}
+
 .sidebar-footer {
   padding: 16px 8px 0;
   font-size: 12px;
   color: var(--text-tertiary);
   border-top: 1px solid var(--border-subtle);
+}
+
+.app-sidebar.collapsed .sidebar-footer {
+  display: none;
 }
 
 /* Main Area */

@@ -201,6 +201,7 @@ class BackgroundGenerationServiceTest {
         long anomaly = statuses.stream().filter(s -> "ANOMALY".equals(s.taskType())).count();
         assertEquals(1, background);
         assertEquals(1, anomaly);
+        assertTrue(statuses.stream().allMatch(s -> "2026-01-15T12:00:00Z".equals(s.startedAt())));
     }
 
     @Test

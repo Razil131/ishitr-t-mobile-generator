@@ -14,7 +14,6 @@ export interface TimeStatusResponse {
   isPaused: boolean;
   isAccelerated: boolean;
   activeThreads: number;
-  lastEvent: string | null;
 }
 
 function mapTimeStatus(raw: TimeStatusRaw): TimeStatusResponse {
@@ -24,8 +23,7 @@ function mapTimeStatus(raw: TimeStatusRaw): TimeStatusResponse {
     multiplier: raw.multiplier,
     isPaused: raw.is_paused,
     isAccelerated: raw.multiplier > 1,
-    activeThreads: 0,
-    lastEvent: null
+    activeThreads: 0
   };
 }
 

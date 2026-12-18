@@ -21,6 +21,7 @@ interface TaskInfoRaw {
   profile_type: string | null;
   interval_seconds: number;
   task_type?: string;
+  started_at?: string;
 }
 
 interface GenerationStatusRaw {
@@ -72,8 +73,16 @@ function mapTaskToGeneration(raw: TaskInfoRaw, user?: User): ActiveGeneration {
     mode: isAnomaly ? `${resourceType} ANOMALY` : `${resourceType} ${raw.mode}`,
     modeLabel: buildModeLabel(resourceType, taskType, raw),
     status: 'Активна',
-    startedAt: ''
+    startedAt: formatStartedAt(raw.started_at)
   };
+}
+
+function formatStartedAt(value?: string): string {
+  if (!value) {
+    return '';
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : formatTimeOnly(parsed);
 }
 
 function backgroundBody(

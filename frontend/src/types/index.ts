@@ -35,7 +35,6 @@ export interface SystemInfo {
   isPaused: boolean;
   isAccelerated: boolean;
   activeThreads: number;
-  lastEvent: string | null;
 }
 
 export type ResourceType = 'TRAFFIC' | 'MINUTES';
