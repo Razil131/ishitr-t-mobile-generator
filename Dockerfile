@@ -1,15 +1,46 @@
+FROM node:24-alpine AS frontend
+
+WORKDIR /workspace/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY frontend/ ./
+RUN npm run build
+
 FROM gradle:jdk26-noble AS build
 
-WORKDIR /app
+USER root
+RUN mkdir -p /workspace && chown -R gradle:gradle /workspace
+USER gradle
+WORKDIR /workspace
 
-COPY . .
+COPY --chown=gradle:gradle gradlew settings.gradle build.gradle ./
+COPY --chown=gradle:gradle gradle ./gradle
+RUN chmod +x gradlew && ./gradlew --no-daemon dependencies > /dev/null
 
-RUN gradle bootJar --no-daemon
+COPY --chown=gradle:gradle src ./src
+COPY --from=frontend --chown=gradle:gradle /workspace/src/main/resources/static ./src/main/resources/static
+RUN ./gradlew --no-daemon bootJar \
+    && mkdir -p /workspace/dist \
+    && cp "$(find /workspace/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' | head -n 1)" /workspace/dist/app.jar
 
 FROM eclipse-temurin:26-jre-noble
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
+    && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app \
+    && mkdir -p /app \
+    && chown app:app /app
+
 WORKDIR /app
 
-COPY --from=build /app/build/libs/*.jar app.jar
+COPY --from=build --chown=app:app /workspace/dist/app.jar app.jar
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+USER app
+
+EXPOSE 8082
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -1,4 +1,5 @@
 .git
+.gitignore
 .gradle/
 build/
 bin/
@@ -6,5 +7,10 @@ out/
 .idea/
 .vscode/
 *.iml
+*.log
 .env
 .env.*
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+src/main/resources/static/
