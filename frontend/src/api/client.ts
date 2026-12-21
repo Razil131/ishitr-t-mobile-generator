@@ -8,17 +8,35 @@ export const AUTH_REQUIRED_EVENT = 'generator:auth-required';
 
 let authRequiredNotified = false;
 
+function normalizeApiKey(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.trim();
+  if (!normalized) return null;
+  // Fetch API rejects header values with line breaks or other control characters.
+  if (/[\u0000-\u001f\u007f]/.test(normalized)) return null;
+  return normalized;
+}
+
 export function getStoredApiKey(): string | null {
-  return localStorage.getItem(API_KEY_STORAGE_KEY);
+  const stored = localStorage.getItem(API_KEY_STORAGE_KEY);
+  const normalized = normalizeApiKey(stored);
+  if (stored !== null && normalized === null) {
+    localStorage.removeItem(API_KEY_STORAGE_KEY);
+  }
+  return normalized;
 }
 
 export function setStoredApiKey(key: string): void {
-  localStorage.setItem(API_KEY_STORAGE_KEY, key);
+  const normalized = normalizeApiKey(key);
+  if (!normalized) {
+    throw new Error('API key must be a non-empty single-line value');
+  }
+  localStorage.setItem(API_KEY_STORAGE_KEY, normalized);
   authRequiredNotified = false;
 }
 
 function resolveApiKey(): string | null {
-  return getStoredApiKey() || import.meta.env.VITE_GENERATOR_API_KEY || null;
+  return getStoredApiKey() || normalizeApiKey(import.meta.env.VITE_GENERATOR_API_KEY);
 }
 
 function notifyAuthRequired(): void {
@@ -59,14 +77,14 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const apiKey = resolveApiKey();
-  if (apiKey) {
-    headers.set('X-API-Key', apiKey);
-  }
-
   const url = `${baseUrl.replace(/\/$/, '')}/${endpoint.replace(/^\//, '')}`;
 
   try {
+    const apiKey = resolveApiKey();
+    if (apiKey) {
+      headers.set('X-API-Key', apiKey);
+    }
+
     const response = await fetch(url, {
       ...options,
       headers

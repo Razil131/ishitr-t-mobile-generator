@@ -26,8 +26,16 @@ export function ApiKeyGate({ children }: ApiKeyGateProps) {
       setError('Введите API-ключ');
       return;
     }
-    setStoredApiKey(trimmed);
-    window.location.reload();
+    if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+      setError('Вставьте только одну строку API-ключа, без переносов и лишних данных');
+      return;
+    }
+    try {
+      setStoredApiKey(trimmed);
+      window.location.reload();
+    } catch {
+      setError('Некорректный API-ключ');
+    }
   };
 
   return (
